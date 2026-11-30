@@ -8,10 +8,10 @@ interface PhoneFrameProps {
 
 export function PhoneFrame({ children, isDarkOverlay = false }: PhoneFrameProps) {
   return (
-    <div className="min-h-screen w-full bg-[#2B2C28] sm:py-6 sm:px-4 flex items-center justify-center">
+    <div className="min-h-dvh w-full bg-[#2B2C28] sm:py-6 sm:px-4 flex items-center justify-center">
       {/* iPhone 14/15 frame: 390x844 on desktop, full-bleed on narrow mobile screens */}
       <div
-        className="relative w-full h-screen sm:w-[390px] sm:h-[844px] sm:max-h-[calc(100vh-3rem)] bg-[#FFFAFB] sm:rounded-[44px] sm:border-[10px] sm:border-[#131515] sm:shadow-[0_24px_60px_rgba(0,0,0,0.45)] flex flex-col overflow-hidden"
+        className="relative w-full h-dvh sm:w-[390px] sm:h-[844px] sm:max-h-[calc(100vh-3rem)] bg-[#FFFAFB] sm:rounded-[44px] sm:border-[10px] sm:border-[#131515] sm:shadow-[0_24px_60px_rgba(0,0,0,0.45)] flex flex-col overflow-hidden"
         data-testid="phone-frame"
       >
         {/* Minimal iOS Status Bar (visible inside frame on desktop, subtle on mobile) */}
