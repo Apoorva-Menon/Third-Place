@@ -323,11 +323,12 @@ export function PreferencesModal({
             <div
               ref={interestsContainerRef}
               onBlur={(e) => {
-                if (
-                  !interestsContainerRef.current?.contains(
-                    e.relatedTarget as Node | null
-                  )
-                ) {
+                // On touch devices (esp. iOS Safari) tapping a suggestion button does not
+                // focus it, so relatedTarget is null and closing here would unmount the
+                // dropdown before the tap's click fires. Only close when focus moved to a
+                // known element outside; taps outside are handled by the document listener.
+                const next = e.relatedTarget as Node | null;
+                if (next && !interestsContainerRef.current?.contains(next)) {
                   setShowDropdown(false);
                 }
               }}
@@ -377,6 +378,8 @@ export function PreferencesModal({
                     <li key={topic}>
                       <button
                         type="button"
+                        // Keep focus on the input so the tap isn't swallowed by a blur
+                        onMouseDown={(e) => e.preventDefault()}
                         onClick={() => addInterest(topic)}
                         className="w-full px-3 py-2.5 text-left text-[13px] font-medium text-[#131515] hover:bg-[#7DE2D1]/25 flex items-center justify-between"
                       >
