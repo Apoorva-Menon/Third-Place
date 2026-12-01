@@ -29,10 +29,10 @@ import {
   validateCreateEventForm,
 } from './thirdPlaceLogic';
 
-test('mock data contains 120 total items with a 60:40 split (72 events, 48 places) and unique IDs', () => {
-  assert.equal(INITIAL_EVENTS.length, 72);
+test('mock data contains 125 total items (77 events, 48 places) and unique IDs', () => {
+  assert.equal(INITIAL_EVENTS.length, 77);
   assert.equal(INITIAL_PLACES.length, 48);
-  assert.equal(INITIAL_EVENTS.length + INITIAL_PLACES.length, 120);
+  assert.equal(INITIAL_EVENTS.length + INITIAL_PLACES.length, 125);
 
   const uniqueEventIds = new Set(INITIAL_EVENTS.map((e) => e.id));
   const uniquePlaceIds = new Set(INITIAL_PLACES.map((p) => p.id));
