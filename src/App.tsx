@@ -119,6 +119,13 @@ export default function App() {
     setPlaceFilters(DEFAULT_PLACE_FILTERS);
   }, []);
 
+  const handleBackFromSearch = useCallback(() => {
+    setSearchQuery('');
+    setSearchTab('all');
+    setPlaceFilters(DEFAULT_PLACE_FILTERS);
+    setRoute({ name: 'home' });
+  }, []);
+
   const handleRsvp = useCallback((eventId: string) => {
     setRsvpEventIds((prev) => (prev.includes(eventId) ? prev : [eventId, ...prev]));
     setEvents((prev) =>
@@ -207,7 +214,7 @@ export default function App() {
     : null;
 
   const showFloatingCreateButton =
-    route.name !== 'create-event' &&
+    route.name === 'home' &&
     !showFilterPanel &&
     !showPreferencesModal &&
     !showVoiceOverlay &&
@@ -254,7 +261,7 @@ export default function App() {
           query={searchQuery}
           onQueryChange={setSearchQuery}
           onSubmitSearch={() => handleSubmitSearch()}
-          onBack={() => setRoute({ name: 'home' })}
+          onBack={handleBackFromSearch}
           onOpenVoice={() => setShowVoiceOverlay(true)}
           onOpenFilters={() => setShowFilterPanel(true)}
           activeTab={searchTab}
@@ -323,17 +330,12 @@ export default function App() {
         />
       )}
 
-      {/* Consistent Floating Create Event + Button on Bottom */}
+      {/* Floating Create Event + Button (home screen only) */}
       {showFloatingCreateButton && (
         <div className="pointer-events-none absolute bottom-0 left-0 right-0 z-20 flex justify-center px-4 pt-6 pb-3 bg-gradient-to-t from-[#FFFAFB] via-[#FFFAFB]/92 to-transparent">
           <button
             type="button"
-            onClick={() =>
-              setRoute({
-                name: 'create-event',
-                returnTo: route.name === 'search' ? 'search' : 'home',
-              })
-            }
+            onClick={() => setRoute({ name: 'create-event', returnTo: 'home' })}
             className="pointer-events-auto inline-flex items-center gap-2 min-h-[46px] px-5 rounded-full bg-[#131515] hover:bg-[#2B2C28] text-[#FFFAFB] text-[14px] font-bold shadow-[0_8px_22px_rgba(19,21,21,0.32)] border border-[#7DE2D1]/50 transition-transform active:scale-[0.98]"
           >
             <span>Create Event</span>
