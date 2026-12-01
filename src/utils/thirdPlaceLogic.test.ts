@@ -115,11 +115,11 @@ test('getActiveFilterChips and removeFilterChip produce expected compact labels 
   assert.equal(getActiveFilterChips(afterRemove).length, 2);
 });
 
-test('filterEvents matches chess voice query to Open Chess, NYPL Friday Night, and Chess Game Night', () => {
+test('filterEvents matches chess voice query to Open Chess, NYPL Friday Morning, and Chess Game Night', () => {
   const results = filterEvents(INITIAL_EVENTS, 'Find chess events near me');
   const names = results.map((e) => e.name);
   assert.ok(names.includes('Open Chess'));
-  assert.ok(names.includes('NYPL Friday Night'));
+  assert.ok(names.includes('NYPL Friday Morning'));
   assert.ok(names.includes('Chess Game Night'));
   assert.equal(results.length, 3);
 });

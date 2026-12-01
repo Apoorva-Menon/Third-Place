@@ -127,7 +127,7 @@ export const INITIAL_EVENTS: EventItem[] = [
   },
   {
     id: 'evt-chess-2',
-    name: 'NYPL Friday Night',
+    name: 'NYPL Friday Morning',
     location: 'Stavros Niarchos Foundation Library, Midtown',
     neighborhood: 'Midtown',
     distanceMiles: 1.1,
@@ -138,7 +138,7 @@ export const INITIAL_EVENTS: EventItem[] = [
     price: 'Free',
     priceNumeric: 0,
     description:
-      'Friday evening chess tables and quiet strategy pairings inside the seventh-floor reading lounge. Step-free elevator entrance on 40th Street.',
+      'Start your Friday with coffee and chess. Morning tables and relaxed strategy pairings in the sunny seventh-floor reading lounge, open to all levels with boards provided. Step-free elevator entrance on 40th Street.',
     tags: ['Wheelchair Accessible', 'Indoor', 'Quiet', 'Table Seating', 'Pets Not Allowed'],
     accessible: true,
     topics: ['Chess', 'Reading', 'Board Games'],
