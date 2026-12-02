@@ -542,3 +542,124 @@ export function parseCustomCostInput(raw: string): {
   }
   return { valid: true, value: Math.round(parsed * 100) / 100 };
 }
+
+// ---------------------------------------------------------------------------
+// Voice search: turn a free-form spoken sentence into a search the app can run
+// ---------------------------------------------------------------------------
+
+const VOICE_FILLER_WORDS = new Set([
+  'a', 'about', 'an', 'and', 'any', 'anything', 'are', 'around', 'at', 'be', 'best', 'can',
+  'could', 'do', 'events', 'event', 'find', 'for', 'get', 'go', 'going', 'good', 'happening',
+  'help', 'hey', "i'm", 'i', 'im', 'in', 'is', 'it', 'late', 'let\'s', 'lets', 'like',
+  'look', 'looking', 'me', 'my', 'near', 'nearby', 'need', 'new', 'nice', 'nyc', 'of', 'on',
+  'open', 'or', 'place', 'places', 'please', 'search', 'show', 'some', 'somewhere',
+  'something', 'spot', 'spots', 'that', 'the', 'there', 'things', 'this', 'to', 'today',
+  'tonight', 'uh', 'um', 'want', 'week', 'weekend', 'what', "what's", 'whats', 'where',
+  'with', 'would', 'york', 'you',
+  // Activity verbs and time-of-day words people add when speaking, which rarely
+  // appear in listings and would otherwise make the search too strict.
+  'afternoon', 'casual', 'casually', 'evening', 'game', 'games', 'hang', 'morning',
+  'out', 'play', 'playing', 'sit', 'spend', 'time', 'try',
+]);
+
+export function extractVoiceKeywords(transcript: string): string[] {
+  return transcript
+    .toLowerCase()
+    .replace(/[^a-z0-9'\s-]/g, ' ')
+    .split(/\s+/)
+    .map((token) => token.replace(/^['-]+|['-]+$/g, ''))
+    .filter((token) => token.length > 0 && !VOICE_FILLER_WORDS.has(token));
+}
+
+export interface VoiceSearchResolution {
+  query: string;
+  tab: 'events' | 'places';
+  events: EventItem[];
+  places: PlaceItem[];
+}
+
+/**
+ * Picks the search query and result tab for a spoken request. Tries all the
+ * meaningful words together first; if that finds nothing, falls back to the
+ * single word that matches the most results.
+ */
+export function resolveVoiceSearch(
+  transcript: string,
+  events: EventItem[],
+  places: PlaceItem[],
+  filters: PlaceFilters
+): VoiceSearchResolution {
+  const keywords = extractVoiceKeywords(transcript);
+  const runQuery = (query: string) => ({
+    query,
+    events: filterEvents(events, query),
+    places: filterAndSortPlaces(places, query, filters),
+  });
+
+  let best = { query: '', events: [] as EventItem[], places: [] as PlaceItem[] };
+  if (keywords.length > 0) {
+    best = runQuery(keywords.join(' '));
+    if (best.events.length + best.places.length === 0) {
+      // Too strict: rebuild the query starting from the most specific word
+      // (the one with the fewest matches) and keep each extra word only if
+      // something still matches.
+      const total = (r: { events: EventItem[]; places: PlaceItem[] }) =>
+        r.events.length + r.places.length;
+      const ranked = keywords
+        .map((keyword) => ({ keyword, count: total(runQuery(keyword)) }))
+        .filter((entry) => entry.count > 0)
+        .sort((a, b) => a.count - b.count);
+
+      const kept: string[] = [];
+      for (const { keyword } of ranked) {
+        const candidate = runQuery([...kept, keyword].join(' '));
+        if (total(candidate) > 0) {
+          kept.push(keyword);
+          best = candidate;
+        }
+      }
+      // Present the words in the order they were spoken.
+      if (kept.length > 0) {
+        best = runQuery(keywords.filter((k) => kept.includes(k)).join(' '));
+      }
+    }
+  }
+
+  const hinted = inferPreferredResultTab(transcript);
+  let tab: 'events' | 'places';
+  if (hinted === 'events' && (best.events.length > 0 || best.places.length === 0)) {
+    tab = 'events';
+  } else if (hinted === 'places' && (best.places.length > 0 || best.events.length === 0)) {
+    tab = 'places';
+  } else {
+    tab = best.places.length > best.events.length ? 'places' : 'events';
+  }
+
+  return { ...best, tab };
+}
+
+function joinNames(names: string[]): string {
+  if (names.length <= 1) return names.join('');
+  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
+
+export function describeVoiceResults(resolution: VoiceSearchResolution): string {
+  const isEvents = resolution.tab === 'events';
+  const items = isEvents ? resolution.events : resolution.places;
+  if (items.length === 0) {
+    return "I couldn't find anything for that. Try asking for chess nights, quiet cafes or gardening workshops.";
+  }
+
+  const noun = isEvents
+    ? items.length === 1 ? 'event' : 'events'
+    : items.length === 1 ? 'spot' : 'spots';
+  const shown = items.slice(0, 3).map((item) => item.name);
+  const remaining = items.length - shown.length;
+  const list =
+    remaining > 0
+      ? `${shown.join(', ')} and ${remaining} more`
+      : joinNames(shown);
+
+  const about = resolution.query ? ` for “${resolution.query}”` : '';
+  return `Found ${items.length} ${noun}${about} near you: ${list}.`;
+}
