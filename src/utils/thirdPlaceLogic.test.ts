@@ -8,6 +8,8 @@ import {
 } from '../data/mockData';
 import {
   buildNewEvent,
+  describeVoiceResults,
+  resolveVoiceSearch,
   COST_SLIDER_STOPS,
   DISTANCE_SLIDER_OVER_10_VALUE,
   filterAndSortPlaces,
@@ -278,4 +280,60 @@ test('validateCreateEventForm enforces required fields and valid options', () =>
   assert.equal(created.capacity, '25');
   assert.equal(created.rsvpCount, 0);
   assert.equal(created.isUserCreated, true);
+});
+
+test('resolveVoiceSearch strips filler words from a spoken chess request', () => {
+  const result = resolveVoiceSearch(
+    'Hey, can you find me some chess events near me tonight?',
+    INITIAL_EVENTS,
+    INITIAL_PLACES,
+    DEFAULT_PLACE_FILTERS
+  );
+  assert.equal(result.query, 'chess');
+  assert.equal(result.tab, 'events');
+  assert.ok(result.events.some((event) => event.name === 'Open Chess'));
+  assert.match(describeVoiceResults(result), /^Found \d+ events? for “chess” near you: /);
+});
+
+test('resolveVoiceSearch routes cafe requests to places', () => {
+  const result = resolveVoiceSearch(
+    'Show me WFH cafes open late',
+    INITIAL_EVENTS,
+    INITIAL_PLACES,
+    DEFAULT_PLACE_FILTERS
+  );
+  assert.equal(result.tab, 'places');
+  assert.ok(result.places.length > 0);
+});
+
+test('resolveVoiceSearch falls back to the best single keyword', () => {
+  const result = resolveVoiceSearch(
+    'gardening zzzunknownword',
+    INITIAL_EVENTS,
+    INITIAL_PLACES,
+    DEFAULT_PLACE_FILTERS
+  );
+  assert.equal(result.query, 'gardening');
+  assert.ok(result.events.length > 0);
+});
+
+test('describeVoiceResults explains when nothing matches', () => {
+  const result = resolveVoiceSearch('xyzzy', INITIAL_EVENTS, INITIAL_PLACES, DEFAULT_PLACE_FILTERS);
+  assert.match(describeVoiceResults(result), /couldn't find anything/);
+});
+
+test('resolveVoiceSearch narrows a long spoken chess request to quiet chess events', () => {
+  const result = resolveVoiceSearch(
+    'Find me a quiet place nearby where I can play a casual game of chess this morning.',
+    INITIAL_EVENTS,
+    INITIAL_PLACES,
+    DEFAULT_PLACE_FILTERS
+  );
+  assert.equal(result.query, 'quiet chess');
+  assert.equal(result.tab, 'events');
+  assert.ok(result.events.length > 0);
+  for (const event of result.events) {
+    assert.ok(event.topics.includes('Chess'), `${event.name} is not a chess event`);
+    assert.ok(event.tags.includes('Quiet'), `${event.name} is not quiet`);
+  }
 });
