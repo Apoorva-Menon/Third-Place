@@ -1,52 +1,260 @@
-import { useState } from 'react';
-import { ArrowLeft, ArrowRight, Mic, X } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ArrowLeft, ArrowRight, Mic, Square } from 'lucide-react';
+import type { EventItem, PlaceFilters, PlaceItem } from '../types/thirdPlace';
+import {
+  describeVoiceResults,
+  resolveVoiceSearch,
+  type VoiceSearchResolution,
+} from '../utils/thirdPlaceLogic';
 
 interface VoiceSearchOverlayProps {
+  events: EventItem[];
+  places: PlaceItem[];
+  placeFilters: PlaceFilters;
   onClose: () => void;
   onCompleteVoiceSearch: (query: string, tab: 'events' | 'places') => void;
 }
 
-interface VoiceScenario {
-  utterance: string;
+type Phase = 'idle' | 'listening' | 'thinking' | 'answer';
+
+interface VoiceAnswer {
+  resolution: VoiceSearchResolution;
   reply: string;
-  searchQuery: string;
-  resultTab: 'events' | 'places';
 }
 
-const VOICE_SCENARIOS: VoiceScenario[] = [
-  {
-    utterance: 'Find chess events near me',
-    reply:
-      'Found 3 chess events near you: Open Chess, NYPL Friday Night, and Chess Game Night.',
-    searchQuery: 'chess',
-    resultTab: 'events',
-  },
-  {
-    utterance: 'Show WFH cafes open late',
-    reply: 'Here are laptop-friendly NYC cafes with WiFi open into the evening.',
-    searchQuery: 'WFH friendly cafe',
-    resultTab: 'places',
-  },
-  {
-    utterance: 'Find gardening workshops this weekend',
-    reply: 'Showing nearby NYC gardening and bonsai events for you.',
-    searchQuery: 'gardening',
-    resultTab: 'events',
-  },
+// Fallback suggestions, also used when the browser has no speech recognition.
+const SUGGESTIONS = [
+  'Find chess events near me',
+  'Show WFH cafes open late',
+  'Find gardening workshops this weekend',
 ];
 
+// Minimal typings for the Web Speech API (not in TypeScript's DOM lib).
+interface SpeechRecognitionLike {
+  lang: string;
+  interimResults: boolean;
+  continuous: boolean;
+  maxAlternatives: number;
+  start(): void;
+  stop(): void;
+  abort(): void;
+  onresult: ((event: SpeechRecognitionEventLike) => void) | null;
+  onerror: ((event: { error: string }) => void) | null;
+  onend: (() => void) | null;
+}
+
+interface SpeechRecognitionEventLike {
+  results: ArrayLike<ArrayLike<{ transcript: string }>>;
+}
+
+type SpeechRecognitionCtor = new () => SpeechRecognitionLike;
+
+function getSpeechRecognition(): SpeechRecognitionCtor | null {
+  if (typeof window === 'undefined') return null;
+  const w = window as unknown as {
+    SpeechRecognition?: SpeechRecognitionCtor;
+    webkitSpeechRecognition?: SpeechRecognitionCtor;
+  };
+  return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
+}
+
+function errorMessage(code: string): string | null {
+  switch (code) {
+    case 'aborted':
+      return null;
+    case 'not-allowed':
+    case 'service-not-allowed':
+      return 'Microphone access is blocked. Allow it in your browser settings, or tap a suggestion below.';
+    case 'no-speech':
+      return "I didn't catch that. Tap the mic and try again.";
+    case 'audio-capture':
+      return 'No microphone was found. Tap a suggestion below instead.';
+    case 'network':
+      return 'Voice search needs an internet connection. Tap a suggestion below instead.';
+    default:
+      return 'Something went wrong with voice search. Tap the mic to try again.';
+  }
+}
+
 export function VoiceSearchOverlay({
+  events,
+  places,
+  placeFilters,
   onClose,
   onCompleteVoiceSearch,
 }: VoiceSearchOverlayProps) {
-  const [selectedScenario, setSelectedScenario] = useState<VoiceScenario | null>(
-    null
+  const [isSupported] = useState(() => getSpeechRecognition() !== null);
+  const [phase, setPhase] = useState<Phase>('idle');
+  const [transcript, setTranscript] = useState('');
+  const [answer, setAnswer] = useState<VoiceAnswer | null>(null);
+  const [notice, setNotice] = useState<string | null>(
+    isSupported ? null : "Voice input isn't available in this browser. Tap a suggestion below to try it."
   );
-  const [isListening, setIsListening] = useState(true);
 
-  const handleSelectScenario = (next: VoiceScenario) => {
-    setSelectedScenario(next);
-  };
+  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  const transcriptRef = useRef('');
+  const timersRef = useRef<number[]>([]);
+
+  // Keep the latest props available to async callbacks.
+  const latestRef = useRef({ events, places, placeFilters, onCompleteVoiceSearch });
+  latestRef.current = { events, places, placeFilters, onCompleteVoiceSearch };
+
+  const schedule = useCallback((fn: () => void, ms: number) => {
+    timersRef.current.push(window.setTimeout(fn, ms));
+  }, []);
+
+  const resetActivity = useCallback(() => {
+    timersRef.current.forEach((id) => window.clearTimeout(id));
+    timersRef.current = [];
+    const recognition = recognitionRef.current;
+    if (recognition) {
+      recognition.onresult = null;
+      recognition.onerror = null;
+      recognition.onend = null;
+      recognition.abort();
+      recognitionRef.current = null;
+    }
+    if (typeof window !== 'undefined' && window.speechSynthesis) {
+      window.speechSynthesis.cancel();
+    }
+  }, []);
+
+  useEffect(() => resetActivity, [resetActivity]);
+
+  const goToResults = useCallback((resolution: VoiceSearchResolution) => {
+    latestRef.current.onCompleteVoiceSearch(resolution.query, resolution.tab);
+  }, []);
+
+  const speakThenAdvance = useCallback(
+    (result: VoiceAnswer) => {
+      const hasResults =
+        result.resolution.events.length + result.resolution.places.length > 0;
+      let finished = false;
+      const finish = () => {
+        if (finished) return;
+        finished = true;
+        if (hasResults) schedule(() => goToResults(result.resolution), 900);
+      };
+
+      const synth = typeof window !== 'undefined' ? window.speechSynthesis : undefined;
+      if (synth && typeof SpeechSynthesisUtterance !== 'undefined') {
+        const utterance = new SpeechSynthesisUtterance(result.reply);
+        utterance.lang = 'en-US';
+        utterance.rate = 1.05;
+        utterance.onend = finish;
+        utterance.onerror = finish;
+        synth.cancel();
+        synth.speak(utterance);
+        // Some browsers never fire onend; don't get stuck waiting.
+        schedule(finish, Math.max(4000, result.reply.length * 75));
+      } else {
+        schedule(finish, 2500);
+      }
+    },
+    [goToResults, schedule]
+  );
+
+  const processTranscript = useCallback(
+    (text: string) => {
+      setPhase('thinking');
+      schedule(() => {
+        const { events: evts, places: plcs, placeFilters: filters } = latestRef.current;
+        const resolution = resolveVoiceSearch(text, evts, plcs, filters);
+        const result = { resolution, reply: describeVoiceResults(resolution) };
+        setAnswer(result);
+        setPhase('answer');
+        speakThenAdvance(result);
+      }, 700);
+    },
+    [schedule, speakThenAdvance]
+  );
+
+  const startListening = useCallback(() => {
+    const Recognition = getSpeechRecognition();
+    if (!Recognition) return;
+    resetActivity();
+
+    const recognition = new Recognition();
+    recognition.lang = 'en-US';
+    recognition.interimResults = true;
+    recognition.continuous = false;
+    recognition.maxAlternatives = 1;
+
+    recognition.onresult = (event) => {
+      const text = Array.from(event.results)
+        .map((result) => result[0]?.transcript ?? '')
+        .join('')
+        .trim();
+      transcriptRef.current = text;
+      setTranscript(text);
+    };
+    recognition.onerror = (event) => {
+      const message = errorMessage(event.error);
+      if (message) setNotice(message);
+    };
+    recognition.onend = () => {
+      recognitionRef.current = null;
+      const text = transcriptRef.current;
+      if (text) {
+        processTranscript(text);
+      } else {
+        setPhase('idle');
+      }
+    };
+
+    transcriptRef.current = '';
+    setTranscript('');
+    setAnswer(null);
+    setNotice(null);
+    setPhase('listening');
+    recognitionRef.current = recognition;
+    try {
+      recognition.start();
+    } catch {
+      recognitionRef.current = null;
+      setPhase('idle');
+      setNotice('Tap the mic to start talking.');
+    }
+  }, [processTranscript, resetActivity]);
+
+  const stopListening = useCallback(() => {
+    recognitionRef.current?.stop();
+  }, []);
+
+  // Simulates someone saying a suggestion, word by word.
+  const runSuggestion = useCallback(
+    (sentence: string) => {
+      resetActivity();
+      setAnswer(null);
+      if (isSupported) setNotice(null);
+      setPhase('listening');
+      const words = sentence.split(' ');
+      words.forEach((_, index) => {
+        schedule(() => {
+          const partial = words.slice(0, index + 1).join(' ');
+          transcriptRef.current = partial;
+          setTranscript(partial);
+        }, 220 * (index + 1));
+      });
+      schedule(() => processTranscript(sentence), 220 * words.length + 500);
+    },
+    [isSupported, processTranscript, resetActivity, schedule]
+  );
+
+  const isListening = phase === 'listening';
+  const resultCount = answer
+    ? answer.resolution.tab === 'events'
+      ? answer.resolution.events.length
+      : answer.resolution.places.length
+    : 0;
+
+  const statusText = isListening
+    ? 'Listening…'
+    : phase === 'thinking'
+      ? 'Thinking…'
+      : isSupported
+        ? 'Tap to speak'
+        : '';
 
   return (
     <div
@@ -59,7 +267,10 @@ export function VoiceSearchOverlay({
       <div className="flex items-center justify-between">
         <button
           type="button"
-          onClick={onClose}
+          onClick={() => {
+            resetActivity();
+            onClose();
+          }}
           aria-label="Go back"
           className="w-10 h-10 -ml-2 rounded-full bg-[#2B2C28] text-[#FFFAFB] flex items-center justify-center hover:bg-[#339989] transition-colors"
         >
@@ -71,9 +282,9 @@ export function VoiceSearchOverlay({
         <div className="w-10 h-10 -mr-2" aria-hidden="true" />
       </div>
 
-      {/* Prompt, Conversation Bubbles & Options */}
-      <div className="flex-1 flex flex-col justify-center gap-5 py-4">
-        {!selectedScenario ? (
+      {/* Conversation */}
+      <div className="flex-1 flex flex-col justify-center gap-5 py-4" aria-live="polite">
+        {(phase === 'idle' || phase === 'listening') && !transcript && !answer ? (
           <p className="text-center text-[18px] font-semibold leading-snug text-[#FFFAFB] px-2">
             What kind of spot are you in the mood for today?
           </p>
@@ -81,63 +292,92 @@ export function VoiceSearchOverlay({
           <div className="flex flex-col gap-3">
             <div className="flex justify-end" data-testid="voice-user-bubble">
               <div className="max-w-[82%] rounded-2xl rounded-br-sm bg-[#339989] text-[#FFFAFB] px-4 py-3 text-[14.5px] font-semibold shadow-sm">
-                &ldquo;{selectedScenario.utterance}&rdquo;
+                {transcript ? (
+                  <>&ldquo;{transcript}&rdquo;</>
+                ) : (
+                  <span className="text-[#FFFAFB]/70 font-medium">Listening…</span>
+                )}
               </div>
             </div>
 
-            <div className="flex justify-start" data-testid="voice-assistant-bubble">
-              <div className="max-w-[88%] rounded-2xl rounded-bl-sm bg-[#2B2C28] border border-[#7DE2D1]/30 text-[#FFFAFB] px-4 py-3 text-[13.5px] leading-relaxed">
-                {selectedScenario.reply}
+            {phase === 'thinking' && (
+              <div className="flex justify-start">
+                <div
+                  className="rounded-2xl rounded-bl-sm bg-[#2B2C28] border border-[#7DE2D1]/30 px-4 py-3.5 flex gap-1.5"
+                  aria-label="Thinking"
+                >
+                  {[0, 150, 300].map((delay) => (
+                    <span
+                      key={delay}
+                      className="w-2 h-2 rounded-full bg-[#7DE2D1] animate-bounce"
+                      style={{ animationDelay: `${delay}ms` }}
+                    />
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
 
-            <div className="pt-1 flex justify-center">
-              <button
-                type="button"
-                onClick={() =>
-                  onCompleteVoiceSearch(
-                    selectedScenario.searchQuery,
-                    selectedScenario.resultTab
-                  )
-                }
-                className="inline-flex items-center gap-2 px-5 min-h-[44px] rounded-xl bg-[#7DE2D1] text-[#131515] text-[14px] font-bold hover:bg-[#FFFAFB] transition-colors"
-              >
-                <span>View Matching Results</span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
-            </div>
+            {phase === 'answer' && answer && (
+              <>
+                <div className="flex justify-start" data-testid="voice-assistant-bubble">
+                  <div className="max-w-[88%] rounded-2xl rounded-bl-sm bg-[#2B2C28] border border-[#7DE2D1]/30 text-[#FFFAFB] px-4 py-3 text-[13.5px] leading-relaxed">
+                    {answer.reply}
+                  </div>
+                </div>
+
+                {resultCount > 0 && (
+                  <div className="pt-1 flex justify-center">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        resetActivity();
+                        goToResults(answer.resolution);
+                      }}
+                      className="inline-flex items-center gap-2 px-5 min-h-[44px] rounded-xl bg-[#7DE2D1] text-[#131515] text-[14px] font-bold hover:bg-[#FFFAFB] transition-colors"
+                    >
+                      <span>
+                        View {resultCount} {resultCount === 1 ? 'Result' : 'Results'}
+                      </span>
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                  </div>
+                )}
+              </>
+            )}
           </div>
         )}
 
-        {/* Voice Options (appear after the prompt) */}
-        <div className="space-y-2">
-          <p className="text-[11px] font-semibold text-[#FFFAFB]/55 text-center">
-            Try saying
+        {notice && (
+          <p className="text-center text-[12.5px] leading-snug text-[#FFFAFB]/70 px-4">
+            {notice}
           </p>
-          <div className="flex flex-wrap justify-center gap-1.5">
-            {VOICE_SCENARIOS.map((item) => {
-              const isSelected = item.utterance === selectedScenario?.utterance;
-              return (
+        )}
+
+        {/* Suggestions */}
+        {phase !== 'thinking' && (
+          <div className="space-y-2">
+            <p className="text-[11px] font-semibold text-[#FFFAFB]/55 text-center">
+              Try saying
+            </p>
+            <div className="flex flex-wrap justify-center gap-1.5">
+              {SUGGESTIONS.map((sentence) => (
                 <button
-                  key={item.utterance}
+                  key={sentence}
                   type="button"
-                  onClick={() => handleSelectScenario(item)}
-                  className={`px-3 py-1.5 rounded-full text-[11.5px] font-medium border transition-colors ${
-                    isSelected
-                      ? 'border-[#7DE2D1] bg-[#7DE2D1]/20 text-[#7DE2D1]'
-                      : 'border-[#FFFAFB]/20 bg-[#2B2C28] text-[#FFFAFB]/80 hover:border-[#7DE2D1]/60'
-                  }`}
+                  onClick={() => runSuggestion(sentence)}
+                  className="px-3 py-1.5 rounded-full text-[11.5px] font-medium border border-[#FFFAFB]/20 bg-[#2B2C28] text-[#FFFAFB]/80 hover:border-[#7DE2D1]/60 transition-colors"
                 >
-                  {item.utterance}
+                  {sentence}
                 </button>
-              );
-            })}
+              ))}
+            </div>
           </div>
-        </div>
+        )}
       </div>
 
-      {/* Bottom Center Mic Indicator with Moving Halo & Stop Talking Cross */}
-      <div className="flex flex-col items-center gap-2 pt-2 pb-2">
+      {/* Mic: tap to record, tap again to stop */}
+      <div className="flex flex-col items-center gap-2 pt-2 pb-28">
+        <p className="h-6 text-[13px] font-semibold text-[#7DE2D1]">{statusText}</p>
         <div className="relative flex items-center justify-center w-28 h-28">
           {isListening && (
             <>
@@ -155,30 +395,25 @@ export function VoiceSearchOverlay({
               />
             </>
           )}
-          <div
-            aria-hidden="true"
-            className={`pointer-events-none relative z-10 w-20 h-20 rounded-full bg-[#339989] text-[#FFFAFB] flex items-center justify-center transition-shadow ${
+          <button
+            type="button"
+            onClick={isListening ? stopListening : startListening}
+            disabled={!isSupported || phase === 'thinking'}
+            aria-label={isListening ? 'Stop listening' : 'Start talking'}
+            className={`relative z-10 w-20 h-20 rounded-full text-[#FFFAFB] flex items-center justify-center transition-all disabled:opacity-60 ${
               isListening
-                ? 'shadow-[0_0_24px_rgba(125,226,209,0.35)]'
-                : ''
+                ? 'bg-[#339989] shadow-[0_0_24px_rgba(125,226,209,0.35)]'
+                : 'bg-[#339989] hover:bg-[#3fb09e]'
             }`}
           >
-            <Mic className="w-9 h-9" strokeWidth={2} />
-          </div>
+            {isListening && recognitionRef.current ? (
+              <Square className="w-7 h-7" fill="currentColor" strokeWidth={0} />
+            ) : (
+              <Mic className="w-9 h-9" strokeWidth={2} />
+            )}
+          </button>
         </div>
 
-        <div className="h-8 flex items-center justify-center">
-          {isListening && (
-            <button
-              type="button"
-              onClick={() => setIsListening(false)}
-              aria-label="Stop talking"
-              className="w-8 h-8 rounded-full bg-[#2B2C28] border border-[#FFFAFB]/20 text-[#FFFAFB]/80 flex items-center justify-center hover:bg-[#FFFAFB]/15 hover:text-[#FFFAFB] transition-colors"
-            >
-              <X className="w-4 h-4" strokeWidth={2.2} />
-            </button>
-          )}
-        </div>
       </div>
     </div>
   );

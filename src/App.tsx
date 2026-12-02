@@ -367,6 +367,9 @@ export default function App() {
       {/* Full-Screen Voice Search Overlay (Task 5) */}
       {showVoiceOverlay && (
         <VoiceSearchOverlay
+          events={events}
+          places={INITIAL_PLACES}
+          placeFilters={placeFilters}
           onClose={() => setShowVoiceOverlay(false)}
           onCompleteVoiceSearch={handleCompleteVoiceSearch}
         />
