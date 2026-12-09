@@ -4,7 +4,7 @@ import { AppHeader } from './components/AppHeader';
 import { CreateEventScreen } from './components/CreateEventScreen';
 import { EventDetailScreen } from './components/EventDetailScreen';
 import { FilterPanelModal } from './components/FilterPanelModal';
-import { HomeScreen } from './components/HomeScreen';
+import { HomeScreen, type HomeTab } from './components/HomeScreen';
 import { PhoneFrame } from './components/PhoneFrame';
 import { PlaceDetailScreen } from './components/PlaceDetailScreen';
 import { PreferencesModal } from './components/PreferencesModal';
@@ -53,6 +53,7 @@ export default function App() {
   const [showVoiceOverlay, setShowVoiceOverlay] = useState(false);
   const [rsvpCelebrationEventId, setRsvpCelebrationEventId] = useState<string | null>(null);
   const [isRefreshingForYou, setIsRefreshingForYou] = useState(false);
+  const [homeTab, setHomeTab] = useState<HomeTab>('recommended');
   const refreshTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -159,6 +160,8 @@ export default function App() {
     const newId = `evt-user-${Date.now()}`;
     const created = buildNewEvent(input, newId);
     setEvents((prev) => [created, ...prev]);
+    // Land on the Mine tab so the host sees their new event.
+    setHomeTab('mine');
   }, []);
 
   const handleSavePreferences = useCallback(
@@ -175,6 +178,7 @@ export default function App() {
         return;
       }
 
+      setHomeTab('recommended');
       setIsRefreshingForYou(true);
       refreshTimerRef.current = window.setTimeout(() => {
         setPreferences(nextPreferences);
@@ -249,6 +253,8 @@ export default function App() {
           myEvents={myEvents}
           recommendations={recommendations}
           isRefreshingForYou={isRefreshingForYou}
+          activeTab={homeTab}
+          onTabChange={setHomeTab}
           onOpenCustomize={() => setShowPreferencesModal(true)}
           onSelectEvent={(eventId) =>
             setRoute({ name: 'event-detail', eventId, returnTo: 'home' })
