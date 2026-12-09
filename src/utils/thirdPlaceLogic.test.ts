@@ -10,6 +10,7 @@ import {
   buildNewEvent,
   describeVoiceResults,
   resolveVoiceSearch,
+  toggleEventTag,
   COST_SLIDER_STOPS,
   DISTANCE_SLIDER_OVER_10_VALUE,
   filterAndSortPlaces,
@@ -253,6 +254,7 @@ test('validateCreateEventForm enforces required fields and valid options', () =>
     ticketPrice: 'abc',
     capacity: '0',
     imageLabel: 'Cover',
+    tags: [],
   });
 
   assert.ok(invalid.name);
@@ -272,6 +274,7 @@ test('validateCreateEventForm enforces required fields and valid options', () =>
     ticketPrice: '10',
     capacity: '25',
     imageLabel: 'Cover Photo',
+    tags: ['Wheelchair Accessible', 'Outdoor', 'All Ages'],
   };
 
   assert.deepEqual(validateCreateEventForm(validInput), {});
@@ -280,6 +283,23 @@ test('validateCreateEventForm enforces required fields and valid options', () =>
   assert.equal(created.capacity, '25');
   assert.equal(created.rsvpCount, 0);
   assert.equal(created.isUserCreated, true);
+  assert.deepEqual(created.tags, ['Wheelchair Accessible', 'Outdoor', 'All Ages']);
+  assert.equal(created.accessible, true);
+
+  const notAccessible = buildNewEvent({ ...validInput, tags: ['Lively'] }, 'evt-new-2');
+  assert.equal(notAccessible.accessible, false);
+});
+
+test('toggleEventTag keeps only one tag per exclusive group', () => {
+  let tags = toggleEventTag(['Wheelchair Accessible', 'Indoor'], 'Outdoor');
+  assert.deepEqual(tags, ['Wheelchair Accessible', 'Outdoor']);
+  tags = toggleEventTag(tags, 'Pet Friendly');
+  tags = toggleEventTag(tags, 'Pets Not Allowed');
+  assert.ok(!tags.includes('Pet Friendly'));
+  tags = toggleEventTag(tags, 'Cozy');
+  tags = toggleEventTag(tags, 'Quiet');
+  assert.ok(tags.includes('Cozy') && tags.includes('Quiet'));
+  assert.ok(!toggleEventTag(tags, 'Wheelchair Accessible').includes('Wheelchair Accessible'));
 });
 
 test('resolveVoiceSearch strips filler words from a spoken chess request', () => {

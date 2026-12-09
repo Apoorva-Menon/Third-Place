@@ -15,6 +15,26 @@ export const DISTANCE_SLIDER_OVER_10_VALUE = 13;
 export const COST_SLIDER_STOPS = [0, 10, 30, 50] as const;
 export const COST_SLIDER_MAX_DOLLARS = 50;
 
+/**
+ * Tags a host can attach to a new event, taken from those used across existing
+ * events and places. Within a group with `exclusive: true` only one tag can be on.
+ */
+export const EVENT_TAG_GROUPS: { label: string; tags: string[]; exclusive: boolean }[] = [
+  { label: 'Accessibility', tags: ['Wheelchair Accessible'], exclusive: false },
+  { label: 'Setting', tags: ['Indoor', 'Outdoor', 'Indoor & Outdoor'], exclusive: true },
+  { label: 'Pets', tags: ['Pet Friendly', 'Pets Not Allowed'], exclusive: true },
+  { label: 'Vibe', tags: ['Cozy', 'Quiet', 'Lively', 'Romantic'], exclusive: false },
+  { label: 'Ages', tags: ['All Ages', '18+', '21+'], exclusive: true },
+];
+
+/** Turns a tag on or off, switching off any other tag in the same exclusive group. */
+export function toggleEventTag(selected: string[], tag: string): string[] {
+  if (selected.includes(tag)) return selected.filter((t) => t !== tag);
+  const group = EVENT_TAG_GROUPS.find((g) => g.tags.includes(tag));
+  const kept = group?.exclusive ? selected.filter((t) => !group.tags.includes(t)) : selected;
+  return [...kept, tag];
+}
+
 export function parseOpenTillHour(label: string): number | null {
   if (!label || label === 'Any') return null;
   const match = label.match(/^(\d{1,2})\s*(AM|PM)$/i);
@@ -415,8 +435,8 @@ export function buildNewEvent(input: CreateEventInput, id: string): EventItem {
     description:
       input.description.trim() ||
       'Community gathering created on Third Place. Everyone is welcome to join.',
-    tags: ['Wheelchair Accessible', 'Community'],
-    accessible: true,
+    tags: input.tags.length > 0 ? [...input.tags] : ['Community'],
+    accessible: input.tags.includes('Wheelchair Accessible'),
     topics: ['Community'],
     imageLabel: input.imageLabel || 'Uploaded Cover',
     capacity: cleanCapacity,

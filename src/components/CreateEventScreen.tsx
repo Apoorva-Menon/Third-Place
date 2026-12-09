@@ -7,12 +7,15 @@ import {
   ImagePlus,
   MapPin,
   Pencil,
+  Tag,
   Ticket,
   Users,
 } from 'lucide-react';
 import { TIME_DROPDOWN_OPTIONS } from '../data/mockData';
 import type { CreateEventInput } from '../types/thirdPlace';
 import {
+  EVENT_TAG_GROUPS,
+  toggleEventTag,
   validateCreateEventForm,
   type CreateEventValidationErrors,
 } from '../utils/thirdPlaceLogic';
@@ -39,6 +42,7 @@ export function CreateEventScreen({
     ticketPrice: 'Free',
     capacity: 'Unlimited',
     imageLabel: '',
+    tags: [],
   });
 
   const [editingPrice, setEditingPrice] = useState(false);
@@ -276,6 +280,45 @@ export function CreateEventScreen({
               className="w-full p-3 rounded-xl border border-[#2B2C28]/25 bg-[#FFFAFB] text-[13.5px] text-[#131515] placeholder:text-[#2B2C28]/45 focus:outline-none focus:border-[#339989] resize-none"
             />
           </div>
+
+          {/* Tags */}
+          <fieldset className="space-y-2.5">
+            <legend className="text-[13px] font-semibold text-[#131515] flex items-center gap-1.5">
+              <Tag className="w-4 h-4 text-[#339989]" />
+              Tags
+            </legend>
+            <p className="text-[12px] text-[#2B2C28]/65 -mt-1">
+              Help people find your event. Tap to add or remove.
+            </p>
+            {EVENT_TAG_GROUPS.map((group) => (
+              <div key={group.label} className="space-y-1.5">
+                <p className="text-[11.5px] font-semibold text-[#2B2C28]/60">{group.label}</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {group.tags.map((tag) => {
+                    const selected = form.tags.includes(tag);
+                    return (
+                      <button
+                        key={tag}
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() =>
+                          setForm((prev) => ({ ...prev, tags: toggleEventTag(prev.tags, tag) }))
+                        }
+                        className={`inline-flex items-center gap-1 px-3 min-h-[34px] rounded-full border text-[12.5px] font-semibold transition-colors ${
+                          selected
+                            ? 'border-[#339989] bg-[#7DE2D1]/35 text-[#131515]'
+                            : 'border-[#2B2C28]/20 bg-[#FFFAFB] text-[#2B2C28]/80 hover:border-[#339989]/60'
+                        }`}
+                      >
+                        {selected && <Check className="w-3.5 h-3.5 text-[#339989]" strokeWidth={2.6} />}
+                        {tag}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </fieldset>
 
           {/* Event Options: Ticket Price & Capacity */}
           <div className="rounded-xl border border-[#2B2C28]/15 bg-[#FFFAFB] divide-y divide-[#2B2C28]/12">

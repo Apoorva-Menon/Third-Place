@@ -90,6 +90,7 @@ export interface CreateEventInput {
   ticketPrice: string;
   capacity: string;
   imageLabel: string;
+  tags: string[];
 }
 
 export interface RecommendationItem {
