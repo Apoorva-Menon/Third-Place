@@ -115,16 +115,6 @@ export function FilterPanelModal({
             </select>
           </div>
 
-          {/* WiFi Only Toggle */}
-          <div className="border-y border-[#2B2C28]/10 py-1">
-            <ToggleRow
-              id="filter-wifi-only"
-              label="WiFi Only"
-              checked={draft.wifiOnly}
-              onChange={(wifiOnly) => setDraft((prev) => ({ ...prev, wifiOnly }))}
-            />
-          </div>
-
           {/* Open Till Dropdown (6 PM to 11 PM) */}
           <div className="space-y-1.5">
             <label
@@ -176,8 +166,14 @@ export function FilterPanelModal({
             </select>
           </div>
 
-          {/* Power Supply & Laptop Friendly Toggles */}
+          {/* Toggles: WiFi, Power Supply, Laptop Friendly */}
           <div className="border-y border-[#2B2C28]/10 divide-y divide-[#2B2C28]/10">
+            <ToggleRow
+              id="filter-wifi-only"
+              label="WiFi Only"
+              checked={draft.wifiOnly}
+              onChange={(wifiOnly) => setDraft((prev) => ({ ...prev, wifiOnly }))}
+            />
             <ToggleRow
               id="filter-power-supply"
               label="Power Supply Included"
