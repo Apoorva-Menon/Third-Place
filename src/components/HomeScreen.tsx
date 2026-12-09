@@ -9,8 +9,6 @@ interface HomeScreenProps {
   onSearchQueryChange: (value: string) => void;
   onSubmitSearch: (overrideQuery?: string, initialTab?: 'all' | 'events' | 'places') => void;
   onOpenVoice: () => void;
-  onOpenFilters: () => void;
-  activeFilterCount: number;
   upcomingEvents: EventItem[];
   myEvents: EventItem[];
   recommendations: RecommendationItem[];
@@ -25,8 +23,6 @@ export function HomeScreen({
   onSearchQueryChange,
   onSubmitSearch,
   onOpenVoice,
-  onOpenFilters,
-  activeFilterCount,
   upcomingEvents,
   myEvents,
   recommendations,
@@ -54,8 +50,6 @@ export function HomeScreen({
           onQueryChange={onSearchQueryChange}
           onSubmitSearch={() => onSubmitSearch()}
           onOpenVoice={onOpenVoice}
-          onOpenFilters={onOpenFilters}
-          activeFilterCount={activeFilterCount}
         />
 
         <div className="grid grid-cols-3 gap-2">

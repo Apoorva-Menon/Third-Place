@@ -6,8 +6,9 @@ interface SearchBarProps {
   onQueryChange: (value: string) => void;
   onSubmitSearch: () => void;
   onOpenVoice: () => void;
-  onOpenFilters: () => void;
-  activeFilterCount: number;
+  /** Filter button is shown only when this is provided. */
+  onOpenFilters?: () => void;
+  activeFilterCount?: number;
   compact?: boolean;
 }
 
@@ -17,7 +18,7 @@ export function SearchBar({
   onSubmitSearch,
   onOpenVoice,
   onOpenFilters,
-  activeFilterCount,
+  activeFilterCount = 0,
   compact = false,
 }: SearchBarProps) {
   const handleSubmit = (event: FormEvent) => {
@@ -66,25 +67,27 @@ export function SearchBar({
         <Mic className="w-4 h-4" strokeWidth={2} />
       </button>
 
-      <button
-        type="button"
-        onClick={onOpenFilters}
-        aria-label="Filter places"
-        className={`relative ${
-          compact ? 'w-8 h-8' : 'w-9 h-9'
-        } flex items-center justify-center rounded-lg transition-colors shrink-0 ${
-          activeFilterCount > 0
-            ? 'bg-[#7DE2D1]/35 text-[#131515]'
-            : 'text-[#2B2C28] hover:bg-[#7DE2D1]/25 hover:text-[#131515]'
-        }`}
-      >
-        <SlidersHorizontal className="w-4 h-4" strokeWidth={2} />
-        {activeFilterCount > 0 && (
-          <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-[#339989] text-[#FFFAFB] text-[10px] font-bold flex items-center justify-center tabular-nums">
-            {activeFilterCount}
-          </span>
-        )}
-      </button>
+      {onOpenFilters && (
+        <button
+          type="button"
+          onClick={onOpenFilters}
+          aria-label="Filter places"
+          className={`relative ${
+            compact ? 'w-8 h-8' : 'w-9 h-9'
+          } flex items-center justify-center rounded-lg transition-colors shrink-0 ${
+            activeFilterCount > 0
+              ? 'bg-[#7DE2D1]/35 text-[#131515]'
+              : 'text-[#2B2C28] hover:bg-[#7DE2D1]/25 hover:text-[#131515]'
+          }`}
+        >
+          <SlidersHorizontal className="w-4 h-4" strokeWidth={2} />
+          {activeFilterCount > 0 && (
+            <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-[#339989] text-[#FFFAFB] text-[10px] font-bold flex items-center justify-center tabular-nums">
+              {activeFilterCount}
+            </span>
+          )}
+        </button>
+      )}
 
       <button
         type="submit"

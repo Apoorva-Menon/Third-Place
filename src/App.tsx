@@ -43,6 +43,8 @@ export default function App() {
   const [preferences, setPreferences] = useState<UserPreferences>(DEFAULT_PREFERENCES);
 
   const [searchQuery, setSearchQuery] = useState('');
+  // The last query the user actually submitted; filters are offered only for a text search.
+  const [submittedQuery, setSubmittedQuery] = useState('');
   const [searchTab, setSearchTab] = useState<'all' | 'events' | 'places'>('all');
   const [route, setRoute] = useState<ScreenRoute>({ name: 'home' });
 
@@ -97,6 +99,7 @@ export default function App() {
       if (overrideQuery !== undefined) {
         setSearchQuery(overrideQuery);
       }
+      setSubmittedQuery(nextQuery.trim());
       const nextTab = explicitTab ?? inferPreferredResultTab(nextQuery);
       setSearchTab(nextTab);
       setRoute({ name: 'search', initialTab: nextTab });
@@ -121,6 +124,7 @@ export default function App() {
 
   const handleBackFromSearch = useCallback(() => {
     setSearchQuery('');
+    setSubmittedQuery('');
     setSearchTab('all');
     setPlaceFilters(DEFAULT_PLACE_FILTERS);
     setRoute({ name: 'home' });
@@ -185,6 +189,7 @@ export default function App() {
     (voiceQuery: string, tab: 'events' | 'places') => {
       setShowVoiceOverlay(false);
       setSearchQuery(voiceQuery);
+      setSubmittedQuery(voiceQuery.trim());
       setSearchTab(tab);
       setRoute({ name: 'search', initialTab: tab });
     },
@@ -240,8 +245,6 @@ export default function App() {
           onSearchQueryChange={setSearchQuery}
           onSubmitSearch={handleSubmitSearch}
           onOpenVoice={() => setShowVoiceOverlay(true)}
-          onOpenFilters={() => setShowFilterPanel(true)}
-          activeFilterCount={activeFilterChips.length}
           upcomingEvents={upcomingEvents}
           myEvents={myEvents}
           recommendations={recommendations}
@@ -263,7 +266,7 @@ export default function App() {
           onSubmitSearch={() => handleSubmitSearch()}
           onBack={handleBackFromSearch}
           onOpenVoice={() => setShowVoiceOverlay(true)}
-          onOpenFilters={() => setShowFilterPanel(true)}
+          onOpenFilters={submittedQuery ? () => setShowFilterPanel(true) : undefined}
           activeTab={searchTab}
           onTabChange={setSearchTab}
           events={filteredEvents}

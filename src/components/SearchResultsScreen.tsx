@@ -10,7 +10,8 @@ interface SearchResultsScreenProps {
   onSubmitSearch: () => void;
   onBack: () => void;
   onOpenVoice: () => void;
-  onOpenFilters: () => void;
+  /** Omit to hide the filter button (e.g. no text search submitted yet). */
+  onOpenFilters?: () => void;
   activeTab: 'all' | 'events' | 'places';
   onTabChange: (tab: 'all' | 'events' | 'places') => void;
   events: EventItem[];
